@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pandas numpy openpyxl duckdb pyxlsb python-docx matplotlib seaborn
+
+      - name: Generate sample cartera
+        run: python generate_sample_cartera.py
+
+      - name: Run OPMI pipeline
+        run: python opmi_pipeline.py --input data/cartera_gorell_demo.xlsx --outdir output_ci --entidad "Gobierno Regional La Libertad - OPMI"
+
+      - name: Verify generated deliverables
+        run: |
+          python -c "
+          from pathlib import Path
+          out = Path('output_ci')
+          assert (out / 'Reporte_Ejecutivo_OPMI.xlsx').stat().st_size > 1000, 'Missing xlsx'
+          assert (out / 'Dashboard_Cartera_OPMI.html').stat().st_size > 1000, 'Missing html'
+          assert (out / 'Informe_Seguimiento_OPMI.docx').stat().st_size > 1000, 'Missing docx'
+          pngs = sorted((out / 'figuras').glob('*.png'))
+          assert len(pngs) == 4, f'Expected 4 PNGs, got {len(pngs)}'
+          print('All deliverables verified:', [p.name for p in pngs])
+          "
